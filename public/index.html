@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stripe Migration Auditor — Free Billing Complexity Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=Lora:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+<style>
+/* ── Reset & Base ─────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+:root {
+  --bg:       #0b0a08;
+  --bg2:      #141210;
+  --bg3:      #1c1916;
+  --border:   rgba(255,255,255,0.08);
+  --border2:  rgba(255,255,255,0.14);
+  --text:     #f0ece4;
+  --text2:    #a09890;
+  --text3:    #5a5450;
+  --accent:   #e8640a;
+  --accent2:  #ff8533;
+  --red:      #e84040;
+  --amber:    #e8a020;
+  --green:    #38c270;
+  --green-bg: rgba(56,194,112,0.1);
+  --red-bg:   rgba(232,64,64,0.1);
+  --amber-bg: rgba(232,160,32,0.1);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Syne', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Grain overlay ────────────────────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 1000;
+  opacity: .4;
+}
+
+/* ── Layout ───────────────────────────────────────────────────────────── */
+.container { max-width: 780px; margin: 0 auto; padding: 0 24px; }
+
+/* ── Nav ──────────────────────────────────────────────────────────────── */
+nav {
+  border-bottom: 1px solid var(--border);
+  padding: 18px 0;
+  position: sticky;
+  top: 0;
+  background: rgba(11,10,8,0.92);
+  backdrop-filter: blur(12px);
+  z-index: 100;
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+.nav-logo {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-logo-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+}
+.nav-badge {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--green);
+  background: var(--green-bg);
+  border: 1px solid rgba(56,194,112,0.2);
+  padding: 3px 10px;
+  border-radius: 20px;
+}
+
+/* ── Hero ─────────────────────────────────────────────────────────────── */
+.hero {
+  padding: 80px 0 60px;
+  text-align: center;
+  position: relative;
+}
+.hero-eyebrow {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 20px;
+  display: inline-block;
+  animation: fadeUp .5s ease both;
+}
+.hero h1 {
+  font-size: clamp(36px, 6vw, 58px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.03em;
+  margin-bottom: 20px;
+  animation: fadeUp .5s .1s ease both;
+}
+.hero h1 em {
+  font-family: 'Lora', serif;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+}
+.hero-sub {
+  font-size: 16px;
+  color: var(--text2);
+  line-height: 1.7;
+  max-width: 520px;
+  margin: 0 auto 40px;
+  animation: fadeUp .5s .2s ease both;
+}
+.trust-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 50px;
+  animation: fadeUp .5s .3s ease both;
+}
+.trust-item {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: var(--text3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trust-item::before {
+  content: '✓';
+  color: var(--green);
+  font-weight: 700;
+}
+
+/* ── Input Card ───────────────────────────────────────────────────────── */
+.input-card {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  padding: 32px;
+  margin-bottom: 60px;
+  animation: fadeUp .5s .35s ease both;
+  position: relative;
+  overflow: hidden;
+}
+.input-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: .6;
+}
+.input-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text2);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.input-label a {
+  font-weight: 400;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.input-row {
+  display: flex;
+  gap: 10px;
+}
+.key-input {
+  flex: 1;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-family: 'DM Mono', monospace;
+  font-size: 13px;
+  color: var(--text);
+  outline: none;
+  transition: border-color .2s;
+}
+.key-input::placeholder { color: var(--text3); }
+.key-input:focus { border-color: var(--accent); }
+.audit-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 14px 28px;
+  font-family: 'Syne', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+  letter-spacing: -.01em;
+}
+.audit-btn:hover { background: var(--accent2); transform: translateY(-1px); }
+.audit-btn:active { transform: translateY(0); }
+.audit-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+.security-note {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--text3);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.6;
+}
+.security-note strong { color: var(--text2); }
+
+/* ── Loading ──────────────────────────────────────────────────────────── */
+#loading {
+  display: none;
+  text-align: center;
+  padding: 60px 0;
+}
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--border2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 20px;
+}
+.loading-text {
+  font-family: 'DM Mono', monospace;
+  font-size: 13px;
+  color: var(--text2);
+}
+.loading-steps {
+  list-style: none;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+.loading-steps li {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: var(--text3);
+  transition: color .3s;
+}
+.loading-steps li.active { color: var(--accent); }
+.loading-steps li.done { color: var(--green); }
+
+/* ── Error ────────────────────────────────────────────────────────────── */
+#error-box {
+  display: none;
+  background: var(--red-bg);
+  border: 1px solid rgba(232,64,64,0.25);
+  border-radius: 12px;
+  padding: 16px 20px;
+  color: var(--red);
+  font-size: 14px;
+  margin-bottom: 24px;
+}
+
+/* ── Results ──────────────────────────────────────────────────────────── */
+#results { display: none; }
+
+.results-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.results-title { font-size: 13px; color: var(--text2); margin-bottom: 4px; }
+.account-name { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.audit-time {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--text3);
+  margin-top: 4px;
+}
+
+/* Complexity Score */
+.score-badge {
+  text-align: center;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 14px;
+  padding: 20px 28px;
+  min-width: 150px;
+}
+.score-num {
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 4px;
+  letter-spacing: -.03em;
+}
+.score-lbl {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.score-sub {
+  font-size: 11px;
+  color: var(--text3);
+  margin-top: 4px;
+}
+
+/* Summary row */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 32px;
+}
+.summary-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+.summary-val {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  margin-bottom: 4px;
+}
+.summary-lbl {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+/* Risk row */
+.risk-summary {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 32px;
+}
+.risk-pill {
+  flex: 1;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.risk-pill-high  { background: var(--red-bg);   border: 1px solid rgba(232,64,64,0.2); }
+.risk-pill-med   { background: var(--amber-bg); border: 1px solid rgba(232,160,32,0.2); }
+.risk-pill-low   { background: var(--green-bg); border: 1px solid rgba(56,194,112,0.2); }
+.risk-icon { font-size: 20px; }
+.risk-count { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.risk-name  { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+/* Sections */
+.section {
+  margin-bottom: 24px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.section-head {
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  transition: background .15s;
+}
+.section-head:hover { background: rgba(255,255,255,0.02); }
+.section-icon { font-size: 18px; }
+.section-title { font-size: 14px; font-weight: 600; letter-spacing: -.01em; flex: 1; }
+.section-chevron { font-size: 12px; color: var(--text3); transition: transform .2s; }
+.section.collapsed .section-chevron { transform: rotate(-90deg); }
+.section-body { }
+.section.collapsed .section-body { display: none; }
+
+.item-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  gap: 16px;
+  transition: background .15s;
+}
+.item-row:last-child { border-bottom: none; }
+.item-row:hover { background: rgba(255,255,255,0.02); }
+.item-left { flex: 1; }
+.item-label {
+  font-size: 13px;
+  color: var(--text2);
+  margin-bottom: 3px;
+}
+.item-note {
+  font-size: 12px;
+  color: var(--text3);
+  line-height: 1.5;
+  margin-top: 4px;
+  font-family: 'DM Mono', monospace;
+}
+.item-value {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  text-align: right;
+  min-width: 40px;
+  flex-shrink: 0;
+}
+.risk-tag {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 20px;
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.risk-high  { background: var(--red-bg);   color: var(--red);   border: 1px solid rgba(232,64,64,0.2); }
+.risk-med   { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(232,160,32,0.2); }
+
+/* CTA Block */
+.cta-block {
+  background: linear-gradient(135deg, rgba(232,100,10,0.12), rgba(232,100,10,0.04));
+  border: 1px solid rgba(232,100,10,0.25);
+  border-radius: 16px;
+  padding: 32px;
+  text-align: center;
+  margin: 40px 0;
+}
+.cta-block h3 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  margin-bottom: 10px;
+}
+.cta-block p {
+  font-size: 14px;
+  color: var(--text2);
+  line-height: 1.7;
+  max-width: 480px;
+  margin: 0 auto 24px;
+}
+.cta-primary {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 14px 32px;
+  font-family: 'Syne', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all .15s;
+  letter-spacing: -.01em;
+  margin-right: 10px;
+}
+.cta-primary:hover { background: var(--accent2); transform: translateY(-1px); }
+.cta-secondary {
+  background: transparent;
+  color: var(--text2);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 14px 24px;
+  font-family: 'Syne', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+}
+.cta-secondary:hover { border-color: var(--text2); color: var(--text); }
+
+/* New audit btn */
+.new-audit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-family: 'Syne', sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+  margin-bottom: 32px;
+  transition: all .15s;
+}
+.new-audit-btn:hover { border-color: var(--text2); color: var(--text); }
+
+/* ── How it works ─────────────────────────────────────────────────────── */
+.how-section {
+  border-top: 1px solid var(--border);
+  padding: 60px 0;
+  margin-top: 20px;
+}
+.how-section h2 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  margin-bottom: 10px;
+}
+.how-sub {
+  font-size: 14px;
+  color: var(--text2);
+  margin-bottom: 40px;
+  line-height: 1.6;
+}
+.steps-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+.step-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+.step-num {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  margin-bottom: 10px;
+  letter-spacing: .08em;
+}
+.step-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  letter-spacing: -.01em;
+}
+.step-body {
+  font-size: 13px;
+  color: var(--text2);
+  line-height: 1.6;
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────── */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 24px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text3);
+  font-family: 'DM Mono', monospace;
+}
+
+/* ── Animations ───────────────────────────────────────────────────────── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.animate-in {
+  animation: fadeUp .4s ease both;
+}
+
+/* ── Responsive ───────────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .input-row { flex-direction: column; }
+  .summary-grid { grid-template-columns: 1fr 1fr; }
+  .steps-grid { grid-template-columns: 1fr; }
+  .risk-summary { flex-direction: column; }
+  .hero h1 { font-size: 32px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-inner">
+    <div class="nav-logo">
+      <span class="nav-logo-dot"></span>
+      MigrateConcierge
+    </div>
+    <span class="nav-badge">Free Audit Tool</span>
+  </div>
+</nav>
+
+<!-- Main -->
+<main>
+  <div class="container">
+
+    <!-- Hero -->
+    <section class="hero">
+      <span class="hero-eyebrow">Free · No account required · Read-only</span>
+      <h1>Know your <em>exact</em> migration<br>complexity before you switch</h1>
+      <p class="hero-sub">Paste your Stripe Restricted key. Get a complete audit of subscriptions, coupons, payment methods, and webhooks — with a migration risk score in under 60 seconds.</p>
+      <div class="trust-row">
+        <span class="trust-item">Read-only key, zero write access</span>
+        <span class="trust-item">Key never stored or logged</span>
+        <span class="trust-item">Works with ChaChing, Paddle, Lemon Squeezy</span>
+      </div>
+    </section>
+
+    <!-- Input -->
+    <div class="input-card" id="input-card">
+      <div class="input-label">
+        Your Stripe Restricted Key
+        <a href="https://dashboard.stripe.com/apikeys/create" target="_blank" rel="noopener">→ Create one in 30 seconds</a>
+      </div>
+      <div class="input-row">
+        <input
+          class="key-input"
+          id="api-key"
+          type="password"
+          placeholder="rk_live_xxxxxxxxxxxxxxxxxxxx"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button class="audit-btn" id="audit-btn" onclick="runAudit()">
+          Run Free Audit
+        </button>
+      </div>
+      <div class="security-note">
+        <span>🔒</span>
+        <span>
+          <strong>Your key is safe.</strong> Use a Stripe Restricted Key with read-only access to Customers, Subscriptions, Products, Prices, and Coupons. It never leaves your browser's request to our server, is never stored, and is discarded immediately after the audit completes. <a href="#how" style="color:var(--accent);text-decoration:none;">How does this work?</a>
+        </span>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div id="loading">
+      <div class="spinner"></div>
+      <div class="loading-text">Scanning your Stripe account...</div>
+      <ul class="loading-steps" id="loading-steps">
+        <li id="step-1">Connecting to Stripe API</li>
+        <li id="step-2">Auditing products &amp; prices</li>
+        <li id="step-3">Analysing subscriptions</li>
+        <li id="step-4">Checking coupons &amp; promos</li>
+        <li id="step-5">Inspecting payment methods</li>
+        <li id="step-6">Reviewing webhooks</li>
+        <li id="step-7">Calculating complexity score</li>
+      </ul>
+    </div>
+
+    <!-- Error -->
+    <div id="error-box"></div>
+
+    <!-- Results -->
+    <div id="results">
+      <button class="new-audit-btn" onclick="resetAudit()">← Run another audit</button>
+
+      <!-- Header -->
+      <div class="results-header">
+        <div>
+          <div class="results-title">Audit report for</div>
+          <div class="account-name" id="r-account-name">—</div>
+          <div class="audit-time" id="r-audit-time">—</div>
+        </div>
+        <div class="score-badge">
+          <div class="score-num" id="r-score">—</div>
+          <div class="score-lbl" id="r-score-label" style="color:var(--text2)">Complexity</div>
+          <div class="score-sub">out of 100</div>
+        </div>
+      </div>
+
+      <!-- Summary -->
+      <div class="summary-grid" id="r-summary"></div>
+
+      <!-- Risk summary -->
+      <div class="risk-summary">
+        <div class="risk-pill risk-pill-high">
+          <div class="risk-icon">🔴</div>
+          <div>
+            <div class="risk-count" id="r-high-count" style="color:var(--red)">—</div>
+            <div class="risk-name">High-risk items</div>
+          </div>
+        </div>
+        <div class="risk-pill risk-pill-med">
+          <div class="risk-icon">🟡</div>
+          <div>
+            <div class="risk-count" id="r-med-count" style="color:var(--amber)">—</div>
+            <div class="risk-name">Medium-risk items</div>
+          </div>
+        </div>
+        <div class="risk-pill risk-pill-low">
+          <div class="risk-icon">🟢</div>
+          <div>
+            <div class="risk-count" id="r-clean-count" style="color:var(--green)">—</div>
+            <div class="risk-name">Clean items</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detail sections -->
+      <div id="r-sections"></div>
+
+      <!-- CTA -->
+      <div class="cta-block">
+        <h3>Ready to migrate?</h3>
+        <p>We'll handle the entire migration — recreating plans, preserving coupon logic, mapping billing anchors, and providing a full rollback snapshot — for a fixed fee.</p>
+        <button class="cta-primary" onclick="alert('Coming soon! Drop your email at migrateconcierge.com and we\'ll notify you when the concierge service goes live.')">
+          Get a Migration Quote →
+        </button>
+        <button class="cta-secondary" onclick="downloadReport()">
+          Download Report
+        </button>
+      </div>
+    </div>
+
+    <!-- How it works -->
+    <section class="how-section" id="how">
+      <h2>How it works</h2>
+      <p class="how-sub">Three steps from API key to migration-ready in under 2 minutes.</p>
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num">STEP 01</div>
+          <div class="step-title">Create a restricted key</div>
+          <div class="step-body">In your Stripe dashboard, create a Restricted API key with read-only access. Takes 30 seconds. This key cannot charge customers, modify subscriptions, or access payouts.</div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 02</div>
+          <div class="step-title">Run the audit</div>
+          <div class="step-body">Paste the key above. Our engine scans your products, subscriptions, coupons, payment methods, and webhook config — and calculates a migration complexity score.</div>
+        </div>
+        <div class="step-card">
+          <div class="step-num">STEP 03</div>
+          <div class="step-title">Migrate with confidence</div>
+          <div class="step-body">Use your report to plan the migration yourself, or let us handle it. We automate the entire process with a rollback snapshot — fixed price, no surprises.</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="container">
+    MigrateConcierge · Read-only · Your key is never stored · Built for indie SaaS founders
+  </div>
+</footer>
+
+<script>
+let auditData = null;
+
+async function runAudit() {
+  const key = document.getElementById('api-key').value.trim();
+  if (!key) return;
+  if (!key.startsWith('rk_')) {
+    showError('Please use a Stripe Restricted Key (starts with rk_live_ or rk_test_). Never use your secret key (sk_).');
+    return;
+  }
+
+  // UI: hide input, show loading
+  document.getElementById('input-card').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('loading').style.display = 'block';
+
+  // Animate loading steps
+  const steps = ['step-1','step-2','step-3','step-4','step-5','step-6','step-7'];
+  let stepIdx = 0;
+  const stepInterval = setInterval(() => {
+    if (stepIdx > 0) document.getElementById(steps[stepIdx-1]).className = 'done';
+    if (stepIdx < steps.length) {
+      document.getElementById(steps[stepIdx]).className = 'active';
+      stepIdx++;
+    } else {
+      clearInterval(stepInterval);
+    }
+  }, 600);
+
+  try {
+    const resp = await fetch('/api/audit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: key })
+    });
+    const json = await resp.json();
+    clearInterval(stepInterval);
+
+    if (!resp.ok || !json.success) {
+      throw new Error(json.error || 'Audit failed');
+    }
+
+    auditData = json.data;
+    clearInterval(stepInterval);
+    steps.forEach(s => { try { document.getElementById(s).className = 'done'; } catch(e){} });
+
+    setTimeout(() => renderResults(json.data), 400);
+
+  } catch(err) {
+    clearInterval(stepInterval);
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('input-card').style.display = 'block';
+    showError(err.message);
+  }
+}
+
+function renderResults(data) {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('results').classList.add('animate-in');
+
+  // Header
+  document.getElementById('r-account-name').textContent = data.accountName;
+  document.getElementById('r-audit-time').textContent = 'Audited ' + new Date(data.auditedAt).toLocaleString();
+
+  // Score
+  const scoreEl = document.getElementById('r-score');
+  const scoreLbl = document.getElementById('r-score-label');
+  scoreEl.textContent = data.complexityScore;
+  const colorMap = { Low: '#38c270', Medium: '#e8a020', High: '#e87020', Critical: '#e84040' };
+  scoreEl.style.color = colorMap[data.complexityLabel] || '#e8a020';
+  scoreLbl.textContent = data.complexityLabel + ' Complexity';
+  scoreLbl.style.color = colorMap[data.complexityLabel] || '#e8a020';
+
+  // Summary cards
+  const summaryGrid = document.getElementById('r-summary');
+  summaryGrid.innerHTML = '';
+  const summaryItems = [
+    { val: data.summary.products,      lbl: 'Products' },
+    { val: data.summary.subscriptions, lbl: 'Active Subs' },
+    { val: data.summary.customers,     lbl: 'Customers' },
+    { val: data.summary.coupons,       lbl: 'Coupons' },
+    { val: data.summary.webhooks,      lbl: 'Webhooks' },
+    { val: data.summary.highRiskItems + data.summary.mediumRiskItems, lbl: 'Risk Items' },
+  ];
+  summaryItems.forEach(item => {
+    summaryGrid.innerHTML += `
+      <div class="summary-card">
+        <div class="summary-val">${item.val}</div>
+        <div class="summary-lbl">${item.lbl}</div>
+      </div>`;
+  });
+
+  // Risk counts
+  const totalItems = Object.values(data.sections).reduce((acc, s) => acc + s.items.length, 0);
+  document.getElementById('r-high-count').textContent = data.summary.highRiskItems;
+  document.getElementById('r-med-count').textContent  = data.summary.mediumRiskItems;
+  document.getElementById('r-clean-count').textContent = totalItems - data.summary.highRiskItems - data.summary.mediumRiskItems;
+
+  // Sections
+  const sectionsEl = document.getElementById('r-sections');
+  sectionsEl.innerHTML = '';
+  Object.values(data.sections).forEach(section => {
+    const hasRisk = section.items.some(i => i.risk !== 'none');
+    const sectionEl = document.createElement('div');
+    sectionEl.className = 'section';
+    sectionEl.innerHTML = `
+      <div class="section-head" onclick="toggleSection(this)">
+        <span class="section-icon">${section.icon}</span>
+        <span class="section-title">${section.title}</span>
+        ${hasRisk ? `<span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--amber);margin-right:8px">⚠ Issues found</span>` : `<span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--green);margin-right:8px">✓ Clean</span>`}
+        <span class="section-chevron">▾</span>
+      </div>
+      <div class="section-body">
+        ${section.items.map(item => `
+          <div class="item-row">
+            <div class="item-left">
+              <div class="item-label">
+                ${item.label}
+                ${item.risk === 'high'   ? '<span class="risk-tag risk-high">HIGH RISK</span>'   : ''}
+                ${item.risk === 'medium' ? '<span class="risk-tag risk-med">REVIEW NEEDED</span>' : ''}
+              </div>
+              ${item.note ? `<div class="item-note">↳ ${item.note}</div>` : ''}
+            </div>
+            <div class="item-value" style="color:${item.risk === 'high' ? 'var(--red)' : item.risk === 'medium' ? 'var(--amber)' : 'var(--text)'}">
+              ${item.value}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    sectionsEl.appendChild(sectionEl);
+  });
+}
+
+function toggleSection(head) {
+  head.parentElement.classList.toggle('collapsed');
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-box');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+}
+
+function resetAudit() {
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('input-card').style.display = 'block';
+  document.getElementById('api-key').value = '';
+  auditData = null;
+}
+
+function downloadReport() {
+  if (!auditData) return;
+  const text = JSON.stringify(auditData, null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'stripe-migration-audit.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Allow Enter key to trigger audit
+document.getElementById('api-key').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runAudit();
+});
+</script>
+
+</body>
+</html>
